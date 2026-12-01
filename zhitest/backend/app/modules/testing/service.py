@@ -279,6 +279,36 @@ def _require_latest(db: Session, version: TestCaseVersion) -> None:
         raise AppError(409, "CONFLICT", "只能操作该用例的最新版本")
 
 
+def evaluate_pytest_baseline(
+    db: Session,
+    user: User,
+    code: str,
+    ip: str | None,
+    *,
+    declared_variables: list[str] | None = None,
+) -> dict[str, Any]:
+    """US-07.2 审核流复用：在草稿进入审核前做基线校验门禁并留痕。
+
+    返回 ``baseline_gate`` 的决策；无论放行或拦截都写审计日志，便于追溯
+    "有问题的用例为何被拦"。本函数不改用例状态、不碰数据库表结构，
+    因此可安全地与现有 submit_review / approve_version 串联：
+    调用方在 gate 返回 allowed=True 后才继续提交审核。
+    """
+    from app.modules.testing.pytest_validator import baseline_gate, validate_pytest_draft
+
+    report = validate_pytest_draft(code, declared_variables=declared_variables or [])
+    decision = baseline_gate(report)
+    write_audit(
+        db,
+        action="pytest.baseline_check",
+        actor_id=user.id,
+        resource_type="pytest_draft",
+        detail={"decision": decision["decision"], "codes": decision["codes"]},
+        ip=ip,
+    )
+    return decision
+
+
 def submit_review(db: Session, user: User, version_id: uuid.UUID, ip: str | None) -> TestCaseVersion:
     version = get_version_for_user(db, user, version_id)
     _require_latest(db, version)

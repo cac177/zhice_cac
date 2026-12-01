@@ -8,7 +8,7 @@ from app.api.deps import client_ip, get_current_user, get_db
 from app.core.config import Settings, get_settings
 from app.core.responses import success
 from app.models.user import User
-from app.modules.testing.pytest_validator import validate_pytest_draft
+from app.modules.testing.pytest_validator import baseline_gate, validate_pytest_draft
 from app.modules.testing.service import (
     approve_version,
     cancel_run,
@@ -16,6 +16,7 @@ from app.modules.testing.service import (
     create_run,
     edit_version,
     endpoint_payload,
+    evaluate_pytest_baseline,
     generation_payload,
     get_generation_task,
     get_run,
@@ -124,6 +125,29 @@ def validate_pytest(body: PytestValidateBody) -> dict[str, object]:
         allowed_names=body.allowedNames,
     )
     return success(report.to_dict())
+
+
+@router.post("/pytest/baseline-gate")
+def pytest_baseline_gate(
+    body: PytestValidateBody,
+    request: Request,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    """US-07.2 审核门禁：校验草稿并返回放行/拦截决策，同时写审计留痕。
+
+    审核流应在 decision=pass 时才允许用例进入 pending_review / confirmed，
+    实现"有问题的用例被拦截，修改后需重新审核"。
+    """
+    decision = evaluate_pytest_baseline(
+        db,
+        user,
+        body.code,
+        client_ip(request, settings),
+        declared_variables=body.declaredVariables,
+    )
+    return success(decision)
 
 
 @router.get("/case-versions/{version_id}")

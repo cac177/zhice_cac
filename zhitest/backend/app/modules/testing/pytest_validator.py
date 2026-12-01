@@ -232,3 +232,22 @@ def assert_pytest_draft_valid(code: str, **kwargs: Any) -> None:
             for issue in report.errors
         )
         raise ValueError(f"pytest 草稿基线校验未通过：{detail}")
+
+
+def baseline_gate(report: ValidationReport) -> dict[str, Any]:
+    """US-07.2 审核门禁：把校验报告转换成审核流可消费的放行决策。
+
+    不通过时 ``allowed=False``，审核流应拒绝把草稿推进到 ``pending_review``
+    或 ``confirmed``；通过时 ``allowed=True``。本质是让"有问题的用例被拦截"
+    成为审核前的强制关卡，而不是审核人凭肉眼判断。
+
+    返回值包含机器可读的问题编码列表，便于前端逐条展示与留痕。
+    """
+    allowed = report.valid
+    return {
+        "allowed": allowed,
+        "decision": "pass" if allowed else "block",
+        "reason": "" if allowed else "基线校验未通过，禁止进入审核或执行",
+        "codes": sorted({issue.code for issue in report.errors}),
+        "report": report.to_dict(),
+    }

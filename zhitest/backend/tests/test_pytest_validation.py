@@ -16,6 +16,7 @@ from app.modules.testing.pytest_validator import (
     CODE_UNDECLARED_VARIABLE,
     CODE_UNDEFINED_NAME,
     assert_pytest_draft_valid,
+    baseline_gate,
     validate_pytest_draft,
 )
 
@@ -157,3 +158,22 @@ def test_assert_pytest_draft_valid_raises() -> None:
 
 def test_assert_pytest_draft_valid_passes() -> None:
     assert_pytest_draft_valid(VALID_DRAFT) is None
+
+
+def test_baseline_gate_blocks_bad_draft() -> None:
+    """审核门禁：有问题的草稿必须被拦截，禁止进入审核。"""
+    report = validate_pytest_draft("def test_x():\n    assert True")
+    decision = baseline_gate(report)
+    assert decision["allowed"] is False
+    assert decision["decision"] == "block"
+    assert CODE_EMPTY_ASSERTION in decision["codes"]
+    assert decision["reason"]
+
+
+def test_baseline_gate_passes_valid_draft() -> None:
+    report = validate_pytest_draft(VALID_DRAFT)
+    decision = baseline_gate(report)
+    assert decision["allowed"] is True
+    assert decision["decision"] == "pass"
+    assert decision["codes"] == []
+    assert decision["reason"] == ""
