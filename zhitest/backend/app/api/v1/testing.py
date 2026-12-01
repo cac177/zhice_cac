@@ -8,6 +8,7 @@ from app.api.deps import client_ip, get_current_user, get_db
 from app.core.config import Settings, get_settings
 from app.core.responses import success
 from app.models.user import User
+from app.modules.testing.pytest_validator import validate_pytest_draft
 from app.modules.testing.service import (
     approve_version,
     cancel_run,
@@ -37,6 +38,12 @@ router = APIRouter()
 
 class RejectBody(BaseModel):
     reason: str = Field(min_length=1, max_length=1000)
+
+
+class PytestValidateBody(BaseModel):
+    code: str = Field(default="", max_length=100000)
+    declaredVariables: list[str] = Field(default_factory=list)
+    allowedNames: list[str] = Field(default_factory=list)
 
 
 class EditBody(BaseModel):
@@ -103,6 +110,20 @@ def cases(
     user: User = Depends(get_current_user),
 ) -> dict[str, object]:
     return success({"items": list_cases(db, user, project_id, review_status)})
+
+
+@router.post("/pytest/validate")
+def validate_pytest(body: PytestValidateBody) -> dict[str, object]:
+    """US-07.2：对 pytest 草稿做基线校验，返回结构化问题报告（结果上报）。
+
+    纯静态校验，不执行草稿代码，也不需要登录态，便于生成侧在提交审核前调用。
+    """
+    report = validate_pytest_draft(
+        body.code,
+        declared_variables=body.declaredVariables,
+        allowed_names=body.allowedNames,
+    )
+    return success(report.to_dict())
 
 
 @router.get("/case-versions/{version_id}")
